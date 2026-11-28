@@ -37,13 +37,16 @@ public class player : MonoBehaviour
     private bool flashlightIsHeld = false;
     private bool flashlightIsOn = false;
 
+    // ポーズ中の操作停止
+    private bool isPaused = false;
 
     void Start()
     {
         rb = GetComponent<Rigidbody>();
 
-        rb.constraints = RigidbodyConstraints.FreezeRotationX |
-                         RigidbodyConstraints.FreezeRotationZ;
+        rb.constraints =
+            RigidbodyConstraints.FreezeRotationX |
+            RigidbodyConstraints.FreezeRotationZ;
 
         cameraTransform = Camera.main.transform;
 
@@ -52,15 +55,15 @@ public class player : MonoBehaviour
         if (playerLight != null)
         {
             playerLight.enabled = false;
+            playerLight.transform.SetParent(cameraTransform, false);
+            playerLight.transform.localPosition =
+                new Vector3(0f, 0f, 0.3f);
+            playerLight.transform.localRotation =
+                Quaternion.identity;
         }
 
         flashlightIsOn = false;
 
-        playerLight.transform.SetParent(cameraTransform, false);
-        playerLight.transform.localPosition = new Vector3(0f, 0f, 0.3f);
-        playerLight.transform.localRotation = Quaternion.identity;
-
-        // スタミナ初期化
         stamina = maxStamina;
 
         if (staminaSlider != null)
@@ -72,9 +75,11 @@ public class player : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (isPaused || Time.timeScale == 0f)
+            return;
+
         Vector2 input = Vector2.zero;
 
-        // WASD入力
         if (Keyboard.current != null)
         {
             if (Keyboard.current.aKey.isPressed)
@@ -91,15 +96,12 @@ public class player : MonoBehaviour
         }
 
         // ダッシュ判定
-        // ダッシュ判定
-        // ダッシュ判定
         bool isDashing =
             Keyboard.current != null &&
             Keyboard.current.leftShiftKey.isPressed &&
             stamina > 0f &&
             input.sqrMagnitude > 0.01f;
 
-        // 移動速度
         float currentSpeed = speed;
 
         if (isDashing)
@@ -108,7 +110,6 @@ public class player : MonoBehaviour
 
             stamina -= staminaUseRate * Time.fixedDeltaTime;
 
-            // 0以下になったら即座に通常速度に戻す
             if (stamina <= 0f)
             {
                 stamina = 0f;
@@ -120,10 +121,8 @@ public class player : MonoBehaviour
             stamina += staminaRecoveryRate * Time.fixedDeltaTime;
         }
 
-        // スタミナ制限
         stamina = Mathf.Clamp(stamina, 0f, maxStamina);
 
-        // ゲージ更新
         if (staminaSlider != null)
         {
             staminaSlider.value = stamina;
@@ -142,20 +141,20 @@ public class player : MonoBehaviour
         cameraRight.y = 0f;
         cameraRight.Normalize();
 
-        // カメラ基準の移動方向
+        // 移動方向
         Vector3 movement =
             cameraForward * input.y +
             cameraRight * input.x;
 
         movement = Vector3.ClampMagnitude(movement, 1f);
 
-        // Playerを移動（ダッシュ対応）
         Vector3 newPosition =
-            rb.position + movement * currentSpeed * Time.fixedDeltaTime;
+            rb.position +
+            movement * currentSpeed * Time.fixedDeltaTime;
 
         rb.MovePosition(newPosition);
 
-        // カメラの向いている水平方向を向く
+        // プレイヤーの向き
         Vector3 lookDirection = cameraTransform.forward;
         lookDirection.y = 0f;
 
@@ -176,9 +175,12 @@ public class player : MonoBehaviour
 
     void Update()
     {
+        if (isPaused || Time.timeScale == 0f)
+            return;
+
         CheckLookItem();
 
-        // Eキー：懐中電灯を出す・しまう
+        // Eキー：懐中電灯
         if (Keyboard.current != null &&
             Keyboard.current.eKey.wasPressedThisFrame)
         {
@@ -192,7 +194,7 @@ public class player : MonoBehaviour
             ToggleFlashlightLight();
         }
 
-        // Fキー：アイテムを拾う
+        // Fキー：アイテム取得
         if (Keyboard.current != null &&
             Keyboard.current.fKey.wasPressedThisFrame)
         {
@@ -200,7 +202,19 @@ public class player : MonoBehaviour
         }
     }
 
-    // 懐中電灯を出す / しまう
+    // ポーズ開始
+    public void SetPause(bool pause)
+    {
+        isPaused = pause;
+
+        if (pause)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+    }
+
+    // 懐中電灯の出し入れ
     void ToggleFlashlight()
     {
         flashlightIsHeld = !flashlightIsHeld;
@@ -213,29 +227,35 @@ public class player : MonoBehaviour
             flashlight.SetActive(true);
 
             flashlightIsOn = false;
-            playerLight.enabled = false;
+
+            if (playerLight != null)
+                playerLight.enabled = false;
         }
         else
         {
             flashlightIsOn = false;
-            playerLight.enabled = false;
+
+            if (playerLight != null)
+                playerLight.enabled = false;
 
             flashlight.SetActive(false);
             flashlight.transform.SetParent(null);
         }
     }
 
-    // 懐中電灯のライトON / OFF
+    // ライトON/OFF
     void ToggleFlashlightLight()
     {
         if (!flashlightIsHeld)
             return;
 
         flashlightIsOn = !flashlightIsOn;
-        playerLight.enabled = flashlightIsOn;
+
+        if (playerLight != null)
+            playerLight.enabled = flashlightIsOn;
     }
 
-    // Fキー：アイテムを拾う
+    // アイテム取得
     void TryPickupItem()
     {
         if (currentLookItem == null)
@@ -247,6 +267,7 @@ public class player : MonoBehaviour
         item.Pickup();
     }
 
+    // 見ているアイテムを確認
     void CheckLookItem()
     {
         Item foundItem = null;
@@ -258,13 +279,18 @@ public class player : MonoBehaviour
                 cameraTransform.forward
             );
 
-            if (Physics.Raycast(ray, out RaycastHit hit, pickupDistance))
+            if (Physics.Raycast(
+                ray,
+                out RaycastHit hit,
+                pickupDistance))
             {
-                foundItem = hit.collider.GetComponentInParent<Item>();
+                foundItem =
+                    hit.collider.GetComponentInParent<Item>();
             }
         }
 
-        if (currentLookItem != null && currentLookItem != foundItem)
+        if (currentLookItem != null &&
+            currentLookItem != foundItem)
         {
             currentLookItem.SetHighlight(false);
         }
