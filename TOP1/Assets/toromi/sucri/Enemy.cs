@@ -1,6 +1,7 @@
 
 using UnityEngine;
 using UnityEngine.AI;
+using System.Collections;
 
 [RequireComponent(typeof(NavMeshAgent))]
 public class Enemy : MonoBehaviour
@@ -17,31 +18,42 @@ public class Enemy : MonoBehaviour
     [SerializeField] private float searchRange = 5f;
     [SerializeField] private float searchAngle = 90f;
 
+    [Header("攻撃設定")]
+    [SerializeField] private float attackRange = 2f;
+    [SerializeField] private int attackDamage = 10;
+    [SerializeField] private float attackInterval = 2f;
+    [SerializeField] private float attackHitDelay = 0.7f;
+
+    [Header("アニメーション")]
+    [SerializeField] private Animator animator;
+    [SerializeField] private string attackTrigger = "Attack";
+
     private Transform player;
     private NavMeshAgent agent;
 
     private bool isChasing = false;
+    private bool isAttacking = false;
+
     private float wanderTimer = 0f;
 
     void Start()
     {
         agent = GetComponent<NavMeshAgent>();
 
-        // 回転は自分で制御する
         agent.updateRotation = false;
         agent.updateUpAxis = true;
 
         agent.speed = moveSpeed;
         agent.angularSpeed = rotationSpeed;
-        agent.isStopped = false;
+
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
 
         GameObject playerObject =
             GameObject.FindGameObjectWithTag("Player");
 
         if (playerObject != null)
-        {
             player = playerObject.transform;
-        }
 
         SetRandomDestination();
     }
@@ -51,40 +63,42 @@ public class Enemy : MonoBehaviour
         if (agent == null || !agent.isOnNavMesh)
             return;
 
-        // プレイヤーを発見するまでは索敵する
+        if (player == null)
+        {
+            SearchForPlayer();
+            Wander();
+            return;
+        }
+
+        // プレイヤー発見前
         if (!isChasing)
         {
             SearchForPlayer();
 
             if (!isChasing)
             {
-                wanderTimer += Time.deltaTime;
-
-                // 移動先に到着したら次の目的地を設定
-                if (!agent.pathPending &&
-                    (!agent.hasPath ||
-                     agent.remainingDistance <=
-                     agent.stoppingDistance + 0.2f))
-                {
-                    if (wanderTimer >= wanderInterval)
-                    {
-                        SetRandomDestination();
-                    }
-                }
-
-                // 次の目的地を探す時間が過ぎた場合も再試行
-                if (wanderTimer >= wanderInterval)
-                {
-                    SetRandomDestination();
-                }
-
+                Wander();
                 return;
             }
         }
 
-        // 発見したらプレイヤーを追い続ける
-        if (player != null)
+        float distance =
+            Vector3.Distance(transform.position, player.position);
+
+        // 攻撃中
+        if (isAttacking)
+            return;
+
+        // 攻撃範囲に入った
+        if (distance <= attackRange)
         {
+            agent.isStopped = true;
+            FacePlayer();
+            StartCoroutine(AttackPlayer());
+        }
+        else
+        {
+            // 追跡
             agent.isStopped = false;
             agent.SetDestination(player.position);
         }
@@ -95,18 +109,19 @@ public class Enemy : MonoBehaviour
         if (agent == null || !agent.isOnNavMesh)
             return;
 
-        // NavMeshAgent の実際の移動方向を取得
+        if (isAttacking && player != null)
+        {
+            FacePlayer();
+            return;
+        }
+
         Vector3 direction = agent.velocity;
         direction.y = 0f;
 
-        // 移動中のみ回転させる
         if (direction.sqrMagnitude > 0.01f)
         {
             Quaternion targetRotation =
-                Quaternion.LookRotation(
-                    direction.normalized,
-                    Vector3.up
-                );
+                Quaternion.LookRotation(direction.normalized);
 
             transform.rotation = Quaternion.RotateTowards(
                 transform.rotation,
@@ -122,12 +137,10 @@ public class Enemy : MonoBehaviour
             return;
 
         Vector3 direction = player.position - transform.position;
-        float distance = direction.magnitude;
 
-        if (distance > searchRange)
+        if (direction.magnitude > searchRange)
             return;
 
-        // 水平方向で索敵角度を判定
         direction.y = 0f;
 
         if (direction.sqrMagnitude < 0.001f)
@@ -142,6 +155,79 @@ public class Enemy : MonoBehaviour
         {
             isChasing = true;
         }
+    }
+
+    void Wander()
+    {
+        wanderTimer += Time.deltaTime;
+
+        if (!agent.pathPending &&
+            (!agent.hasPath ||
+             agent.remainingDistance <= agent.stoppingDistance + 0.2f))
+        {
+            if (wanderTimer >= wanderInterval)
+                SetRandomDestination();
+        }
+
+        if (wanderTimer >= wanderInterval)
+            SetRandomDestination();
+    }
+
+    IEnumerator AttackPlayer()
+    {
+        isAttacking = true;
+        agent.isStopped = true;
+
+        if (animator != null)
+            animator.SetTrigger(attackTrigger);
+
+        // 攻撃が当たるタイミングまで待つ
+        yield return new WaitForSeconds(attackHitDelay);
+
+        if (player != null)
+        {
+            float distance =
+                Vector3.Distance(transform.position, player.position);
+
+            if (distance <= attackRange + 0.3f)
+            {
+                PlayerHealth health =
+                    player.GetComponent<PlayerHealth>();
+
+                if (health != null)
+                {
+                    health.TakeDamage(attackDamage);
+                }
+            }
+        }
+
+        // 次の攻撃まで待つ
+        yield return new WaitForSeconds(
+            Mathf.Max(0f, attackInterval - attackHitDelay)
+        );
+
+        isAttacking = false;
+    }
+
+    void FacePlayer()
+    {
+        if (player == null)
+            return;
+
+        Vector3 direction = player.position - transform.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.001f)
+            return;
+
+        Quaternion targetRotation =
+            Quaternion.LookRotation(direction.normalized);
+
+        transform.rotation = Quaternion.RotateTowards(
+            transform.rotation,
+            targetRotation,
+            rotationSpeed * Time.deltaTime
+        );
     }
 
     void SetRandomDestination()
@@ -174,25 +260,18 @@ public class Enemy : MonoBehaviour
             }
         }
 
-        // 移動先が見つからなければ、次の Update で再試行
         wanderTimer = 0f;
     }
 
     void OnDrawGizmosSelected()
     {
-        // 索敵距離
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, searchRange);
 
-        // 自由移動範囲
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(transform.position, attackRange);
+
         Gizmos.color = Color.cyan;
         Gizmos.DrawWireSphere(transform.position, wanderRadius);
-    }
-    void OnCollisionEnter(Collision collision)
-    {
-        if (collision.gameObject.CompareTag("Player"))
-        {
-            Destroy(collision.gameObject);
-        }
     }
 }
