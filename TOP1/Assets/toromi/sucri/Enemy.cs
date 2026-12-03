@@ -186,19 +186,7 @@ public class Enemy : MonoBehaviour
 
         if (player != null)
         {
-            float distance =
-                Vector3.Distance(transform.position, player.position);
-
-            if (distance <= attackRange + 0.3f)
-            {
-                PlayerHealth health =
-                    player.GetComponent<PlayerHealth>();
-
-                if (health != null)
-                {
-                    health.TakeDamage(attackDamage);
-                }
-            }
+  
         }
 
         // Ÿ‚ÌUŒ‚‚Ü‚Å‘Ò‚Â
