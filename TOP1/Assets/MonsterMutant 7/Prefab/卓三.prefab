@@ -3902,13 +3902,14 @@ MonoBehaviour:
   searchRange: 5
   searchAngle: 90
   loseRange: 10
-  attackRange: 2
+  attackRange: 0
   attackDamage: 10
   attackInterval: 2
   attackHitDelay: 0.7
   animator: {fileID: 9076920999579137341}
   attackTrigger: Attack
   runBool: isRun
+  walkBool: isWalk
 --- !u!195 &7404414701041945272
 NavMeshAgent:
   m_ObjectHideFlags: 0
