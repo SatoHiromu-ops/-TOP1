@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -40,6 +39,9 @@ public class player : MonoBehaviour
     // ポーズ中の操作停止
     private bool isPaused = false;
 
+    // 倒された(消された)後の二重処理防止
+    private bool isDead = false;
+
     void Start()
     {
         rb = GetComponent<Rigidbody>();
@@ -75,7 +77,7 @@ public class player : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (isPaused || Time.timeScale == 0f)
+        if (isDead || isPaused || Time.timeScale == 0f)
             return;
 
         Vector2 input = Vector2.zero;
@@ -175,7 +177,7 @@ public class player : MonoBehaviour
 
     void Update()
     {
-        if (isPaused || Time.timeScale == 0f)
+        if (isDead || isPaused || Time.timeScale == 0f)
             return;
 
         CheckLookItem();
@@ -212,6 +214,32 @@ public class player : MonoBehaviour
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
         }
+    }
+
+    // 倒された(消された)ときの処理: 操作停止 → ゲームオーバー → 非表示
+    public void Die()
+    {
+        if (isDead)
+            return;
+
+        isDead = true;
+
+        // 操作を止める
+        SetPause(true);
+
+        // 見ていたアイテムのハイライトを消す
+        if (currentLookItem != null)
+        {
+            currentLookItem.SetHighlight(false);
+            currentLookItem = null;
+        }
+
+        // ゲームオーバー画面へ
+        if (Timer.Instance != null)
+            Timer.Instance.GameOver();
+
+        // プレイヤーを消す
+        gameObject.SetActive(false);
     }
 
     // 懐中電灯の出し入れ

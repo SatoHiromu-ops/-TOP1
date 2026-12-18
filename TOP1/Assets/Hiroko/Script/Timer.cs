@@ -1,10 +1,12 @@
-
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
 
 public class Timer : MonoBehaviour
 {
+    // 他のスクリプト(Enemy / player)から Timer.Instance.GameOver() で呼べるようにする
+    public static Timer Instance;
+
     [Header("タイマー表示")]
     public TextMeshProUGUI timerText;
 
@@ -25,6 +27,11 @@ public class Timer : MonoBehaviour
 
     private float timeRemaining;
     private bool isRunning = true;
+
+    void Awake()
+    {
+        Instance = this;
+    }
 
     void Start()
     {
@@ -70,7 +77,8 @@ public class Timer : MonoBehaviour
         timerText.text = $"{minutes:00}:{seconds:00}";
     }
 
-    void GameOver()
+    // 時間切れ・プレイヤーが消えたときの両方から呼ばれる
+    public void GameOver()
     {
         if (!isRunning)
             return;
@@ -99,6 +107,10 @@ public class Timer : MonoBehaviour
         {
             gameOverPanel.SetActive(true);
         }
+
+        // ボタンを押せるよう、マウスカーソルを表示する
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
 
         Debug.Log("GAME OVER!");
     }
